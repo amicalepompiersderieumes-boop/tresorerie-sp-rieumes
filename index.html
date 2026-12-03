@@ -424,6 +424,11 @@
       const [loginInfo, setLoginInfo] = useState('');
       const [isLoggingIn, setIsLoggingIn] = useState(false);
       const loggedSessionUidRef = useRef(null);
+      const topScrollRef = useRef(null);
+      const tableScrollRef = useRef(null);
+      const tableInnerRef = useRef(null);
+      const [topScrollWidth, setTopScrollWidth] = useState(0);
+      const isSyncingScroll = useRef(false);
 
       // Changement de mot de passe personnel & création d'utilisateur en ligne (Admin)
       const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
@@ -1504,6 +1509,20 @@
           return true;
         });
       }, [filteredTransactions, quickFilter, searchQuery]);
+
+      useEffect(() => {
+        if (activeTab !== 'transactions') return;
+        const updateScrollBarWidth = () => {
+          if (tableInnerRef.current && tableScrollRef.current) {
+            const sw = tableInnerRef.current.scrollWidth;
+            const cw = tableScrollRef.current.clientWidth;
+            setTopScrollWidth(sw > cw + 2 ? sw : 0);
+          }
+        };
+        updateScrollBarWidth();
+        window.addEventListener('resize', updateScrollBarWidth);
+        return () => window.removeEventListener('resize', updateScrollBarWidth);
+      }, [activeTab, displayedTransactions, currentAccountId, isCurrentYearClosed]);
 
       const isCurrentYearClosed = closedYears.includes(currentYear);
 
@@ -2854,87 +2873,117 @@
                             </button>
                           </div>
                         </div>
+
+                        {/* CURSEUR HORIZONTAL SYNCHRONISÉ EN HAUT (SI FENÊTRE RÉDUITE) */}
+                        {topScrollWidth > 0 && (
+                          <div
+                            ref={topScrollRef}
+                            onScroll={() => {
+                              if (isSyncingScroll.current) return;
+                              isSyncingScroll.current = true;
+                              if (tableScrollRef.current && topScrollRef.current) {
+                                tableScrollRef.current.scrollLeft = topScrollRef.current.scrollLeft;
+                              }
+                              requestAnimationFrame(() => { isSyncingScroll.current = false; });
+                            }}
+                            className="overflow-x-auto bg-gray-950/90 border-b border-gray-800 print:hidden"
+                            title="Défilement horizontal rapide du tableau"
+                          >
+                            <div style={{ width: `${topScrollWidth}px`, height: '10px' }}></div>
+                          </div>
+                        )}
                         
-                        <div className="overflow-x-auto pb-28">
-                          <table className="w-full text-sm text-left text-gray-300">
-                            <thead className="text-xs text-gray-400 uppercase bg-gray-950 border-b border-gray-800">
+                        <div
+                          ref={tableScrollRef}
+                          onScroll={() => {
+                            if (isSyncingScroll.current) return;
+                            isSyncingScroll.current = true;
+                            if (topScrollRef.current && tableScrollRef.current) {
+                              topScrollRef.current.scrollLeft = tableScrollRef.current.scrollLeft;
+                            }
+                            requestAnimationFrame(() => { isSyncingScroll.current = false; });
+                          }}
+                          className="overflow-x-auto pb-28"
+                        >
+                          <table ref={tableInnerRef} className="w-full text-sm text-left text-gray-300">
+                            <thead className="text-xs text-gray-400 uppercase bg-gray-950 border-b border-gray-800 sticky top-0 z-20">
                               <tr>
-                                <th className="px-3 py-3">Date</th>
-                                <th className="px-3 py-3">Compte</th>
-                                <th className="px-3 py-3">Libellé</th>
-                                <th className="px-3 py-3">Fournisseur / Tiers</th>
-                                <th className="px-3 py-3">Catégorie</th>
-                                <th className="px-3 py-3">Mode</th>
-                                <th className="px-3 py-3 text-right">Montant</th>
-                                <th className="px-3 py-3 text-center">Pointé</th>
-                                <th className="px-3 py-3 text-center print:hidden" title="Justificatif / Document lié">Doc.</th>
-                                <th className="px-3 py-3 text-center print:hidden">Actions</th>
+                                <th className="px-2.5 py-3">Date</th>
+                                {currentAccountId === 'all' && <th className="px-2.5 py-3">Compte</th>}
+                                <th className="px-2.5 py-3">Libellé</th>
+                                <th className="px-2.5 py-3">Fournisseur / Tiers</th>
+                                <th className="px-2.5 py-3">Catégorie</th>
+                                <th className="px-2.5 py-3">Mode</th>
+                                <th className="px-2.5 py-3 text-right">Montant</th>
+                                <th className="px-2.5 py-3 text-center">Pointé</th>
+                                <th className="px-2.5 py-3 text-center print:hidden" title="Justificatif / Document lié">Doc.</th>
+                                <th className="px-2.5 py-3 text-center print:hidden">Actions</th>
                               </tr>
                             </thead>
                             <tbody>
                               {canEditCompta && !isCurrentYearClosed ? (
                                 <tr className="bg-red-950/20 border-b-2 border-red-500/30 print:hidden">
-                                  <td className="px-3 py-3"><input type="date" value={inlineTx.date} onChange={e => setInlineTx({...inlineTx, date: e.target.value})} className="bg-gray-900 border border-gray-700 focus:border-red-500 rounded-lg p-2 text-xs text-white w-full outline-none" /></td>
-                                  <td className="px-3 py-3">
-                                    {currentAccountId === 'all' ? (
-                                      <select value={inlineTx.accountId} onChange={e => setInlineTx({...inlineTx, accountId: e.target.value})} className="bg-gray-900 border border-gray-700 focus:border-red-500 rounded-lg p-2 text-xs text-white w-full outline-none min-w-[110px]">
+                                  <td className="px-2.5 py-2.5"><input type="date" value={inlineTx.date} onChange={e => setInlineTx({...inlineTx, date: e.target.value})} className="bg-gray-900 border border-gray-700 focus:border-red-500 rounded-lg p-1.5 text-xs text-white w-[118px] outline-none" /></td>
+                                  {currentAccountId === 'all' && (
+                                    <td className="px-2.5 py-2.5">
+                                      <select value={inlineTx.accountId} onChange={e => setInlineTx({...inlineTx, accountId: e.target.value})} className="bg-gray-900 border border-gray-700 focus:border-red-500 rounded-lg p-1.5 text-xs text-white w-full outline-none max-w-[120px]">
                                         {accounts.map(acc => <option key={acc.id} value={acc.id}>{acc.name}</option>)}
                                       </select>
-                                    ) : (
-                                      <div className="bg-gray-800/70 border border-gray-700 rounded-lg p-2 text-xs text-red-300 font-medium w-full min-w-[110px]">
-                                        {accounts.find(a => a.id === currentAccountId)?.name}
-                                      </div>
-                                    )}
-                                  </td>
-                                  <td className="px-3 py-3"><input type="text" placeholder="Saisir un nouveau libellé..." value={inlineTx.description} onChange={e => setInlineTx({...inlineTx, description: e.target.value})} onKeyDown={e => { if (e.key === 'Enter') handleInlineSubmit(); }} className="bg-gray-900 border border-gray-700 focus:border-red-500 rounded-lg p-2 text-xs text-white w-full outline-none min-w-[140px]" /></td>
-                                  <td className="px-3 py-3">
+                                    </td>
+                                  )}
+                                  <td className="px-2.5 py-2.5"><input type="text" placeholder="Nouveau libellé..." value={inlineTx.description} onChange={e => setInlineTx({...inlineTx, description: e.target.value})} onKeyDown={e => { if (e.key === 'Enter') handleInlineSubmit(); }} className="bg-gray-900 border border-gray-700 focus:border-red-500 rounded-lg p-1.5 text-xs text-white w-full outline-none min-w-[125px]" /></td>
+                                  <td className="px-2.5 py-2.5">
                                     <AutocompleteInput 
                                       value={inlineTx.supplier} 
                                       onChange={val => setInlineTx({...inlineTx, supplier: val})} 
                                       options={suppliers.map(s => s.name)} 
                                       placeholder="Fournisseur / Tiers..." 
-                                      className="bg-gray-900 border border-gray-700 focus:border-red-500 rounded-lg p-2 text-xs text-white w-full outline-none min-w-[130px]" 
+                                      className="bg-gray-900 border border-gray-700 focus:border-red-500 rounded-lg p-1.5 text-xs text-white w-full outline-none min-w-[115px]" 
                                     />
                                   </td>
-                                  <td className="px-3 py-3">
+                                  <td className="px-2.5 py-2.5">
                                     <AutocompleteInput 
                                       value={inlineTx.category} 
                                       onChange={val => setInlineTx({...inlineTx, category: val})} 
                                       options={categories.map(c => c.name)} 
-                                      placeholder="Choisir catégorie..." 
-                                      className="bg-gray-900 border border-gray-700 focus:border-red-500 rounded-lg p-2 text-xs text-white w-full outline-none min-w-[130px]" 
+                                      placeholder="Catégorie..." 
+                                      className="bg-gray-900 border border-gray-700 focus:border-red-500 rounded-lg p-1.5 text-xs text-white w-full outline-none min-w-[115px]" 
                                     />
                                   </td>
-                                  <td className="px-3 py-3">
-                                    <div className="flex flex-col space-y-1 min-w-[100px]">
-                                      <select value={inlineTx.paymentMethod} onChange={e => setInlineTx({...inlineTx, paymentMethod: e.target.value})} className="bg-gray-900 border border-gray-700 focus:border-red-500 rounded-lg p-2 text-xs text-white w-full outline-none">
+                                  <td className="px-2.5 py-2.5">
+                                    <div className="flex flex-col space-y-1 w-[96px]">
+                                      <select value={inlineTx.paymentMethod} onChange={e => setInlineTx({...inlineTx, paymentMethod: e.target.value})} className="bg-gray-900 border border-gray-700 focus:border-red-500 rounded-lg p-1.5 text-xs text-white w-full outline-none">
                                         <option value="CB">CB</option>
                                         <option value="Chèque">Chèque</option>
-                                        <option value="Prélèvement">Prélèvement</option>
+                                        <option value="Prélèvement">Prélèv.</option>
                                         <option value="Virement">Virement</option>
                                         <option value="Espèces">Espèces</option>
                                       </select>
                                       {inlineTx.paymentMethod === 'Chèque' && (
-                                        <input type="text" placeholder="N° chèque" value={inlineTx.checkNumber} onChange={e => setInlineTx({...inlineTx, checkNumber: e.target.value})} className="bg-gray-900 border border-gray-700 rounded-lg p-2 text-xs text-white w-full outline-none" />
+                                        <input type="text" placeholder="N° chèque" value={inlineTx.checkNumber} onChange={e => setInlineTx({...inlineTx, checkNumber: e.target.value})} className="bg-gray-900 border border-gray-700 rounded-lg p-1.5 text-xs text-white w-full outline-none" />
                                       )}
                                     </div>
                                   </td>
-                                  <td className="px-3 py-3 text-right min-w-[165px]">
-                                    <div className="flex items-center justify-end space-x-2">
-                                      <select value={inlineTx.type} onChange={e => setInlineTx({...inlineTx, type: e.target.value})} className={`bg-gray-900 border border-gray-700 rounded-lg p-2 text-xs outline-none font-bold ${inlineTx.type === 'income' ? 'text-emerald-500' : 'text-red-400'}`}>
-                                        <option value="expense">Dépense</option>
-                                        <option value="income">Recette</option>
-                                      </select>
-                                      <input type="number" step="0.01" placeholder="0.00" value={inlineTx.amount} onChange={e => setInlineTx({...inlineTx, amount: e.target.value})} onKeyDown={e => { if (e.key === 'Enter') handleInlineSubmit(); }} className="bg-gray-900 border border-gray-700 focus:border-red-500 rounded-lg p-2 text-xs text-white w-20 outline-none text-right font-bold" />
+                                  <td className="px-2.5 py-2.5 text-right">
+                                    <div className="flex items-center justify-end space-x-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => setInlineTx(prev => ({ ...prev, type: prev.type === 'expense' ? 'income' : 'expense' }))}
+                                        title="Cliquer pour basculer Dépense / Recette"
+                                        className={`px-2 py-1.5 rounded-lg border text-xs font-extrabold whitespace-nowrap transition-colors ${inlineTx.type === 'income' ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400' : 'bg-red-500/15 border-red-500/40 text-red-400'}`}
+                                      >
+                                        {inlineTx.type === 'income' ? '+ Rec.' : '− Dép.'}
+                                      </button>
+                                      <input type="number" step="0.01" placeholder="0.00" value={inlineTx.amount} onChange={e => setInlineTx({...inlineTx, amount: e.target.value})} onKeyDown={e => { if (e.key === 'Enter') handleInlineSubmit(); }} className="bg-gray-900 border border-gray-700 focus:border-red-500 rounded-lg p-1.5 text-xs text-white w-20 outline-none text-right font-bold" />
                                     </div>
                                   </td>
-                                  <td className="px-3 py-3 text-center text-xs text-gray-500">Nouveau</td>
-                                  <td className="px-3 py-3 text-center relative">
+                                  <td className="px-2.5 py-2.5 text-center text-[11px] text-gray-500">Nouveau</td>
+                                  <td className="px-2.5 py-2.5 text-center relative">
                                     <button
                                       type="button"
                                       onClick={() => setInlineTx(prev => ({ ...prev, showReceiptInput: !prev.showReceiptInput }))}
                                       title={inlineTx.receiptUrl ? `Document lié : ${inlineTx.receiptName || inlineTx.receiptUrl}` : "Scanner ou lier une facture"}
-                                      className={`p-2 rounded-lg border transition-colors ${inlineTx.receiptUrl ? 'bg-blue-600/20 border-blue-500 text-blue-400' : 'bg-gray-900 border-gray-700 text-gray-400 hover:text-white'}`}
+                                      className={`p-1.5 rounded-lg border transition-colors ${inlineTx.receiptUrl ? 'bg-blue-600/20 border-blue-500 text-blue-400' : 'bg-gray-900 border-gray-700 text-gray-400 hover:text-white'}`}
                                     >
                                       <Paperclip className="w-4 h-4 mx-auto" />
                                     </button>
@@ -2978,15 +3027,15 @@
                                       </div>
                                     )}
                                   </td>
-                                  <td className="px-3 py-3 text-center">
-                                    <button onClick={handleInlineSubmit} disabled={!inlineTx.amount || !inlineTx.description} className="bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white p-2 rounded-lg shadow" title="Ajouter l'écriture">
+                                  <td className="px-2.5 py-2.5 text-center">
+                                    <button onClick={handleInlineSubmit} disabled={!inlineTx.amount || !inlineTx.description} className="bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white p-1.5 rounded-lg shadow" title="Ajouter l'écriture">
                                       <Plus className="w-4 h-4 mx-auto"/>
                                     </button>
                                   </td>
                                 </tr>
                               ) : isCurrentYearClosed ? (
                                 <tr className="bg-yellow-500/10 border-b border-yellow-500/20 print:hidden">
-                                  <td colSpan="10" className="px-4 py-3 text-center">
+                                  <td colSpan={currentAccountId === 'all' ? 10 : 9} className="px-4 py-3 text-center">
                                     <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-yellow-400">
                                       <span className="flex items-center font-medium"><Lock className="w-4 h-4 mr-1.5" /> L'exercice {currentYear} est actuellement clôturé (saisie directe masquée).</span>
                                       {canEditCompta && (
@@ -3000,7 +3049,7 @@
                               ) : null}
                               {displayedTransactions.length === 0 ? (
                                 <tr>
-                                  <td colSpan="10" className="px-4 py-8 text-center text-gray-500">
+                                  <td colSpan={currentAccountId === 'all' ? 10 : 9} className="px-4 py-8 text-center text-gray-500">
                                     {searchQuery || quickFilter !== 'all'
                                       ? "Aucune écriture ne correspond à votre filtre ou recherche."
                                       : `Aucune écriture pour ce compte sur l'année ${currentYear}.`}
@@ -3011,39 +3060,45 @@
                                   const isTransfer = tx.isInternalTransfer || tx.category === INTERNAL_TRANSFER_CATEGORY;
                                   return (
                                     <tr key={tx.id} className="bg-gray-900 border-b border-gray-800 hover:bg-gray-800/50">
-                                      <td className="px-3 py-3 whitespace-nowrap">{new Date(tx.date).toLocaleDateString('fr-FR')}</td>
-                                      <td className="px-3 py-3 whitespace-nowrap">{accounts.find(a => a.id === tx.accountId)?.name || '-'}</td>
-                                      <td className="px-3 py-3 font-medium text-gray-200">
-                                        <div>{tx.description}</div>
+                                      <td className="px-2.5 py-2.5 whitespace-nowrap text-xs">{new Date(tx.date).toLocaleDateString('fr-FR')}</td>
+                                      {currentAccountId === 'all' && (
+                                        <td className="px-2.5 py-2.5 whitespace-nowrap text-xs max-w-[120px] truncate" title={accounts.find(a => a.id === tx.accountId)?.name || '-'}>
+                                          {accounts.find(a => a.id === tx.accountId)?.name || '-'}
+                                        </td>
+                                      )}
+                                      <td className="px-2.5 py-2.5 font-medium text-gray-200 max-w-[200px] xl:max-w-[280px]" title={tx.description}>
+                                        <div className="truncate">{tx.description}</div>
                                         {(tx.updatedBy || tx.createdBy) && (
-                                          <span className="text-[10px] text-gray-500 font-normal">
+                                          <span className="block text-[10px] text-gray-500 font-normal truncate">
                                             par {tx.updatedBy || tx.createdBy}
                                           </span>
                                         )}
                                       </td>
-                                      <td className="px-3 py-3 text-gray-300 whitespace-nowrap">{tx.supplier || '-'}</td>
-                                      <td className="px-3 py-3 whitespace-nowrap">
-                                        <span className={`text-xs px-2.5 py-1 rounded-full border ${isTransfer ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30' : 'bg-gray-800 text-gray-300 border-gray-700'}`}>
+                                      <td className="px-2.5 py-2.5 text-gray-300 max-w-[140px] xl:max-w-[180px]" title={tx.supplier || '-'}>
+                                        <div className="truncate">{tx.supplier || '-'}</div>
+                                      </td>
+                                      <td className="px-2.5 py-2.5 max-w-[155px] xl:max-w-[210px]" title={tx.category}>
+                                        <span className={`inline-block max-w-full truncate text-xs px-2.5 py-1 rounded-full border ${isTransfer ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30' : 'bg-gray-800 text-gray-300 border-gray-700'}`}>
                                           {tx.category}
                                         </span>
                                       </td>
-                                      <td className="px-3 py-3 text-sm text-gray-300 whitespace-nowrap">
+                                      <td className="px-2.5 py-2.5 text-xs text-gray-300 whitespace-nowrap">
                                         <span className="block font-medium">{tx.paymentMethod || '-'}</span>
-                                        {tx.paymentMethod === 'Chèque' && tx.checkNumber && <span className="block text-xs text-gray-500">N° {tx.checkNumber}</span>}
+                                        {tx.paymentMethod === 'Chèque' && tx.checkNumber && <span className="block text-[11px] text-gray-500">N° {tx.checkNumber}</span>}
                                       </td>
-                                      <td className={`px-3 py-3 text-right font-bold whitespace-nowrap ${tx.type === 'income' ? 'text-emerald-500' : 'text-red-400'}`}>
+                                      <td className={`px-2.5 py-2.5 text-right font-bold whitespace-nowrap ${tx.type === 'income' ? 'text-emerald-500' : 'text-red-400'}`}>
                                         {tx.type === 'income' ? '+' : '-'}{formatCurrency(tx.amount)}
                                       </td>
-                                      <td className="px-3 py-3 text-center">
+                                      <td className="px-2.5 py-2.5 text-center">
                                         {isCurrentYearClosed || !canEditCompta ? (
-                                          <div className="flex justify-center">{tx.reconciled ? <CheckCircle className="w-6 h-6 text-emerald-500/70" /> : <Circle className="w-6 h-6 text-gray-600" />}</div>
+                                          <div className="flex justify-center">{tx.reconciled ? <CheckCircle className="w-5 h-5 text-emerald-500/70" /> : <Circle className="w-5 h-5 text-gray-600" />}</div>
                                         ) : (
                                           <button onClick={() => toggleReconciled(tx.id)} className={`print:hidden ${tx.reconciled ? 'text-emerald-500' : 'text-gray-600'}`}>
-                                            {tx.reconciled ? <CheckCircle className="w-6 h-6 mx-auto" /> : <Circle className="w-6 h-6 mx-auto" />}
+                                            {tx.reconciled ? <CheckCircle className="w-5 h-5 mx-auto" /> : <Circle className="w-5 h-5 mx-auto" />}
                                           </button>
                                         )}
                                       </td>
-                                      <td className="px-3 py-3 text-center print:hidden">
+                                      <td className="px-2.5 py-2.5 text-center print:hidden">
                                         {tx.receiptUrl ? (
                                           <button
                                             onClick={() => setReceiptModalTx(tx)}
@@ -3066,9 +3121,9 @@
                                           )
                                         )}
                                       </td>
-                                      <td className="px-3 py-3 text-center print:hidden">
+                                      <td className="px-2.5 py-2.5 text-center print:hidden">
                                         {canEditCompta && !isCurrentYearClosed ? (
-                                          <div className="flex justify-center space-x-2">
+                                          <div className="flex justify-center space-x-1.5">
                                             <button onClick={() => setEditModalTx(tx)} className="text-gray-400 hover:text-white" title="Modifier l'opération"><Pencil className="w-4 h-4"/></button>
                                             <button onClick={() => setDeleteConfirmTx(tx)} className="text-gray-400 hover:text-red-500" title="Supprimer l'opération"><Trash2 className="w-4 h-4"/></button>
                                           </div>
